@@ -1,0 +1,35 @@
+name: encurtador
+
+services:
+  postgres:
+    image: postgres:17.11-alpine3.23
+    environment:
+      POSTGRES_USER: encurtador
+      POSTGRES_PASSWORD: encurtador
+      POSTGRES_DB: encurtador
+    ports:
+      - "5440:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U encurtador -d encurtador"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgres://encurtador:encurtador@postgres:5432/encurtador
+    ports:
+      - "3101:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pg-data:
