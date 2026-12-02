@@ -1,6 +1,7 @@
 export interface AppConfig {
   port: number;
   databaseUrl: string;
+  publicBaseUrl: string
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -20,5 +21,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl:
       env.DATABASE_URL ??
       'postgres://encurtador:encurtador@localhost:5440/encurtador',
+    publicBaseUrl: (env.PUBLIC_BASE_URL ?? 'http://localhost:3100').replace(
+      /\/+$/,
+      ''
+    )
   };
 }

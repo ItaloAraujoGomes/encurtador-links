@@ -27,6 +27,7 @@ WORKDIR /repo
 COPY --from=prod-deps /repo/node_modules ./node_modules
 COPY --from=build /repo/apps/api/package.json ./apps/api/package.json
 COPY --from=build /repo/apps/api/dist ./apps/api/dist
+COPY --from=build /repo/apps/api/migrations ./apps/api/migrations
 
 WORKDIR /repo/apps/api
 USER node

@@ -22,7 +22,7 @@ export class HealthController {
             return {
                 status: 'ok',
                 database: {
-                    statuss: 'up',
+                    status: 'up',
                     latencyMs: Date.now() - startedAt,
                     version: result.rows[0].version
                 }
