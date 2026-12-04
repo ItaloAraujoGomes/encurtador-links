@@ -7,35 +7,48 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { DatabaseRouter, PRIMARY_POOL, REPLICA_POOL } from './database-router';
 
-export const PG_POOL = Symbol('PG_POOL');
+function createPool(name: string, connectionString: string): Pool {
+  const pool = new Pool({
+    connectionString,
+    max: 10,
+    connectionTimeoutMillis: 2_000,
+    idleTimeoutMillis: 30_000,
+    application_name: `encurtador-api:${name}`
+  })
+  pool.on('error', (err) => {
+    new Logger(`PgPool:${name}`).error(`Erro em conexão ociosa: ${err.message}`)
+  })
+  return pool
+}
 
 @Global()
 @Module({
   providers: [
-    {
-      provide: PG_POOL,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfig): Pool => {
-        const pool = new Pool({
-          connectionString: config.databaseUrl,
-          max: 10,
-          connectionTimeoutMillis: 2_000,
-          idleTimeoutMillis: 30_000,
-        });
-        pool.on('error', (err) => {
-          new Logger('PgPool').error(`Erro em conexão ociosa: ${err.message}`);
-        });
-        return pool;
+      {
+        provide: PRIMARY_POOL,
+        inject: [APP_CONFIG],
+        useFactory: (config: AppConfig) => 
+          createPool('primary', config.databasePrimaryUrl)
       },
-    },
+      {
+        provide: REPLICA_POOL,
+        inject: [APP_CONFIG],
+        useFactory: (config: AppConfig) =>
+          createPool('replica', config.databaseReplicaUrl)
+      },
+      DatabaseRouter
   ],
-  exports: [PG_POOL],
+  exports: [PRIMARY_POOL, REPLICA_POOL, DatabaseRouter],
 })
 export class DatabaseModule implements OnApplicationShutdown {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(
+    @Inject(PRIMARY_POOL) private readonly primary: Pool,
+    @Inject(REPLICA_POOL) private readonly replica: Pool,
+  ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await this.pool.end();
+    await Promise.all([this.primary.end(), this.replica.end()])
   }
 }

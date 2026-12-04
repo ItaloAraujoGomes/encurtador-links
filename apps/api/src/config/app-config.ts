@@ -1,6 +1,7 @@
 export interface AppConfig {
   port: number;
-  databaseUrl: string;
+  databasePrimaryUrl: string
+  databaseReplicaUrl: string
   publicBaseUrl: string
 }
 
@@ -18,9 +19,12 @@ function readPort(raw: string | undefined, fallback: number): number {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port: readPort(env.PORT, 3100),
-    databaseUrl:
-      env.DATABASE_URL ??
+    databasePrimaryUrl:
+      env.DATABASE_PRIMARY_URL ??
       'postgres://encurtador:encurtador@localhost:5440/encurtador',
+    databaseReplicaUrl:
+      env.DATABASE_REPLICA_URL ??
+      'postgres://encurtador:encurtador@localhost:5441/encurtador',
     publicBaseUrl: (env.PUBLIC_BASE_URL ?? 'http://localhost:3100').replace(
       /\/+$/,
       ''

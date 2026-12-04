@@ -1,6 +1,6 @@
 import { CodeGenerator } from './code-generator';
 import { Link, NewLink } from './link';
-import { LinksRepository } from './links.repository';
+import { LinkLookup, LinksRepository } from './links.repository';
 import { LinksService, MAX_CODE_ATTEMPTS } from './links.service';
 
 class InMemoryLinksRepository extends LinksRepository {
@@ -15,8 +15,8 @@ class InMemoryLinksRepository extends LinksRepository {
     return saved;
   }
 
-  async findByCode(code: string): Promise<Link | null> {
-    return this.links.get(code) ?? null;
+  async findByCode(code: string): Promise<LinkLookup> {
+    return { link: this.links.get(code) ?? null, servedBy: 'memory' };
   }
 }
 
@@ -44,7 +44,10 @@ describe('LinksService', () => {
 
     expect(link.code).toBe('aaaaaaa');
     expect(link.targetUrl).toBe('https://example.com');
-    expect(await service.resolve('aaaaaaa')).toEqual(link);
+    expect(await service.resolve('aaaaaaa')).toEqual({
+      link,
+      servedBy: 'memory',
+    });
   });
 
   it('tenta de novo quando o código colide', async () => {
@@ -80,6 +83,6 @@ describe('LinksService', () => {
       new InMemoryLinksRepository(),
       new CodeGenerator(),
     );
-    expect(await service.resolve('zzzzzzz')).toBeNull();
+    expect((await service.resolve('zzzzzzz')).link).toBeNull();
   });
 });

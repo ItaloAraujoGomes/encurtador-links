@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { CodeGenerator } from "./code-generator";
 import { Link } from "./link";
-import { LinksRepository } from "./links.repository";
+import { LinkLookup, LinksRepository } from "./links.repository";
 
 export const MAX_CODE_ATTEMPTS = 5
 
@@ -25,7 +25,7 @@ export class LinksService {
         )
     }
 
-    resolve(code: string): Promise<Link | null> {
+    resolve(code: string): Promise<LinkLookup> {
         return this.repository.findByCode(code)
     }
 }

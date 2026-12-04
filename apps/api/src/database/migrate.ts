@@ -4,7 +4,7 @@ import { runMigrations } from "./migrator";
 
 async function main(): Promise<void> {
     const config = loadConfig();
-    const pool = new Pool({ connectionString: config.databaseUrl })
+    const pool = new Pool({ connectionString: config.databasePrimaryUrl })
     try {
         const applied = await runMigrations(pool)
         console.log(

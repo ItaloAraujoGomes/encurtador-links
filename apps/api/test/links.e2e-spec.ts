@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
-import { PG_POOL } from '../src/database/database.module';
+import { PRIMARY_POOL } from '../src/database/database-router';
 
 describe('Links (e2e)', () => {
   let app: INestApplication;
@@ -18,7 +18,7 @@ describe('Links (e2e)', () => {
     configureApp(app);
     await app.init();
 
-    await app.get<Pool>(PG_POOL).query('TRUNCATE links');
+    await app.get<Pool>(PRIMARY_POOL).query('TRUNCATE links');
   });
 
   afterAll(async () => {
