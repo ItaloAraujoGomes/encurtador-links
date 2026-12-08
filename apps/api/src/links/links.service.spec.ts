@@ -1,6 +1,6 @@
 import { CodeGenerator } from './code-generator';
 import { Link, NewLink } from './link';
-import { LinkLookup, LinksRepository } from './links.repository';
+import { LinkLookup, LinksRepository, RecentLinks } from './links.repository';
 import { LinksService, MAX_CODE_ATTEMPTS } from './links.service';
 
 class InMemoryLinksRepository extends LinksRepository {
@@ -17,6 +17,13 @@ class InMemoryLinksRepository extends LinksRepository {
 
   async findByCode(code: string): Promise<LinkLookup> {
     return { link: this.links.get(code) ?? null, servedBy: 'memory' };
+  }
+
+  async findRecent(limit: number): Promise<RecentLinks> {
+    const links = [...this.links.values()]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit);
+    return { links, unavailableShards: [] };
   }
 }
 

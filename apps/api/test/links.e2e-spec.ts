@@ -1,10 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
-import { PRIMARY_POOL } from '../src/database/database-router';
+import { ShardRegistry } from '../src/sharding/shard-registry';
 
 describe('Links (e2e)', () => {
   let app: INestApplication;
@@ -18,7 +17,8 @@ describe('Links (e2e)', () => {
     configureApp(app);
     await app.init();
 
-    await app.get<Pool>(PRIMARY_POOL).query('TRUNCATE links');
+    const shards = app.get(ShardRegistry);
+    await Promise.all(shards.all().map((shard) => shard.primary.query('TRUNCATE links')));
   });
 
   afterAll(async () => {

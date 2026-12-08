@@ -7,6 +7,11 @@ export interface LinkResponse {
     createdAt: string
 }
 
+export interface RecentLinksResponse {
+    items: LinkResponse[];
+    unavailableShards: string[];
+}
+
 export function toLinkResponse(link: Link, publicBaseUrl: string): LinkResponse {
     return {
         code: link.code,

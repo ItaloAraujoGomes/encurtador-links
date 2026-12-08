@@ -44,4 +44,15 @@ describe('DatabaseRouter', () => {
     const result = await router.read(async () => null);
     expect(result).toEqual({ value: null, node: 'primary' });
   });
+
+  it('sem réplica, a leitura vai direto ao primário', async () => {
+    const withoutReplica = new DatabaseRouter(primary);
+    const used: Pool[] = [];
+    const result = await withoutReplica.read(async (pool) => {
+      used.push(pool);
+      return null;
+    });
+    expect(result).toEqual({ value: null, node: 'primary' });
+    expect(used).toEqual([primary]);
+  });
 });

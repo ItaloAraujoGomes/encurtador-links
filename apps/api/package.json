@@ -9,7 +9,6 @@
     "db:migrate": "ts-node src/database/migrate.ts",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "experiment:lag": "node scripts/lag-experiment.mjs",
     "ring:report": "ts-node scripts/ring-report.ts"
   },
   "dependencies": {

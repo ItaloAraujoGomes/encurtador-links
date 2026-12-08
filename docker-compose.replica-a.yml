@@ -1,0 +1,37 @@
+# OPCIONAL: dá ao shard "a" uma réplica, com a mesma receita da Fase 2.
+# Uso (junto com o arquivo principal):
+#   docker compose -f docker-compose.yml -f docker-compose.replica-a.yml up -d --wait
+services:
+  pg-shard-a-replica:
+    image: postgres:17.11-alpine3.23
+    environment:
+      PGPASSWORD: replicator
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          echo "[replica-a] diretório de dados vazio: clonando o shard a com pg_basebackup"
+          gosu postgres pg_basebackup \
+            --host=pg-shard-a --username=replicator \
+            --pgdata="$$PGDATA" \
+            --wal-method=stream --slot=replica1 \
+            --write-recovery-conf --progress
+        fi
+        exec docker-entrypoint.sh postgres -c cluster_name=replica-a
+    ports:
+      - "5445:5432"
+    volumes:
+      - pg-shard-a-replica-data:/var/lib/postgresql/data
+    depends_on:
+      pg-shard-a:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U encurtador -d encurtador"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pg-shard-a-replica-data:

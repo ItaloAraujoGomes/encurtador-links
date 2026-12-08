@@ -1,8 +1,10 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Pool } from "pg";
-import { DatabaseRouter } from "../database/database-router";
+import { describeError } from "../database/describe-error";
+import { ShardRegistry } from "../sharding/shard-registry";
 import { Link, NewLink } from "./link";
-import { LinkLookup, LinksRepository } from "./links.repository";
+import { LinkLookup, LinksRepository, RecentLinks } from "./links.repository";
+import { link } from "fs";
 
 interface LinkRow {
     code: string
@@ -20,12 +22,15 @@ function toLink(row: LinkRow): Link{
 
 @Injectable()
 export class PgLinksRepository extends LinksRepository {
-    constructor(private readonly db: DatabaseRouter) {
+    private readonly logger = new Logger(PgLinksRepository.name)
+
+    constructor(private readonly shards: ShardRegistry) {
         super()
     }
 
     async insert(link: NewLink): Promise<Link | null> {
-        const result = await this.db.write((pool) =>
+        const shard = this.shards.ownerOf(link.code)
+        const result = await shard.db.write((pool) =>
             pool.query<LinkRow>(
                 `INSERT INTO links (code, target_url)
                 VALUES ($1, $2)
@@ -38,10 +43,35 @@ export class PgLinksRepository extends LinksRepository {
     }
 
     async findByCode(code: string): Promise<LinkLookup> {
-        const { value, node } = await this.db.read((pool) => 
-        selectByCode(pool, code)
+        const shard = this.shards.ownerOf(code)
+        const { value, node } = await shard.db.read((pool) => selectByCode(pool, code))
+        return { link: value ? toLink(value) : null, servedBy: `${shard.id}/${node}`}
+    }
+
+    async findRecent(limit: number): Promise<RecentLinks> {
+        const shards = this.shards.all();
+        // Scatter: pergunta a todos os shards em paralelo.
+        const results = await Promise.allSettled(
+            shards.map((shard) => shard.db.read((pool) => selectRecent(pool, limit)))
         )
-        return { link: value ? toLink(value) : null, servedBy: node}
+
+        // Gather: Junta o que veio, anota quem não respondeu.
+        const links: Link[] = []
+        const unavailableShards: string[] = [];
+        results.forEach((result, index) => {
+            const shardId = shards[index].id;
+            if (result.status === 'fulfilled') {
+                links.push(...(result.value.value ?? []).map(toLink))
+            } else {
+                unavailableShards.push(shardId)
+                this.logger.warn(
+                    `Shard ${shardId} não respondeu à listagem: ${describeError(result.reason)}`
+                )
+            }
+        })
+
+        links.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        return { links: links.slice(0, limit), unavailableShards }
     }
 }
 
@@ -51,4 +81,12 @@ async function selectByCode(pool: Pool, code: string): Promise<LinkRow | null> {
          [code]
     )
     return result.rows[0] ?? null
+}
+
+async function selectRecent(pool: Pool, limit: number): Promise<LinkRow[]> {
+    const result = await pool.query<LinkRow>(
+        'SELECT code, target_url, created_at FROM links ORDER BY created_at DESC LIMIT $1',
+        [limit],
+    );
+    return result.rows
 }

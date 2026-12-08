@@ -1,21 +1,26 @@
 import {
     Body,
     Controller,
+    DefaultValuePipe,
     Get,
     Inject,
     NotFoundException,
     Param,
+    ParseIntPipe,
     Post,
+    Query,
     Res
 } from '@nestjs/common'
 import type { Response } from  'express'
 import { APP_CONFIG, AppConfig } from '../config/app-config'
 import { isValidCode } from './code-generator'
 import { CreateLinkDto } from './dto/create-link.dto'
-import { LinkResponse, toLinkResponse } from './link.response'
+import { LinkResponse, RecentLinksResponse, toLinkResponse } from './link.response'
 import { LinksService } from './links.service'
 
 export const SERVED_BY_HEADER = 'X-Served-By'
+
+const MAX_RECENT = 100
 
 @Controller('api/links')
 export class LinksController {
@@ -28,6 +33,18 @@ export class LinksController {
     async create(@Body() dto: CreateLinkDto): Promise<LinkResponse> {
         const link = await this.links.create(dto.url)
         return toLinkResponse(link, this.config.publicBaseUrl)
+    }
+
+    @Get()
+    async recent(
+        @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    ): Promise<RecentLinksResponse> {
+        const safeLimit = Math.min(Math.max(limit, 1), MAX_RECENT);
+        const { links, unavailableShards } = await this.links.recent(safeLimit);
+        return {
+            items: links.map((link) => toLinkResponse(link, this.config.publicBaseUrl)),
+            unavailableShards
+        }
     }
 
     @Get(':code')

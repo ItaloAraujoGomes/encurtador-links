@@ -1,64 +1,53 @@
 name: encurtador
 
+# Configuração comum a todos os shards. "x-" marca um campo de extensão, que o
+# Compose ignora; "&shard" cria uma âncora YAML reaproveitada com "<<: *shard".
+x-shard: &shard
+  image: postgres:17.11-alpine3.23
+  command:
+    - postgres
+    - -c
+    - hba_file=/etc/postgresql/pg_hba.conf
+  environment:
+    POSTGRES_USER: encurtador
+    POSTGRES_PASSWORD: encurtador
+    POSTGRES_DB: encurtador
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U encurtador -d encurtador"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+# Lista de shards vista de DENTRO da rede do Compose (usada pelos containers da API).
+x-shards-in-docker: &shards-in-docker "a=postgres://encurtador:encurtador@pg-shard-a:5432/encurtador,b=postgres://encurtador:encurtador@pg-shard-b:5432/encurtador,c=postgres://encurtador:encurtador@pg-shard-c:5432/encurtador"
+
 services:
-  pg-primary:
-    image: postgres:17.11-alpine3.23
-    command:
-      - postgres
-      - -c
-      - hba_file=/etc/postgresql/pg_hba.conf
-      - -c
-      - wal_level=replica
-      - -c
-      - max_wal_senders=5
-      - -c
-      - max_replication_slots=5
-    environment:
-      POSTGRES_USER: encurtador
-      POSTGRES_PASSWORD: encurtador
-      POSTGRES_DB: encurtador
+  pg-shard-a:
+    <<: *shard
     ports:
       - "5440:5432"
     volumes:
-      - pg-primary-data:/var/lib/postgresql/data
+      - pg-shard-a-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
       - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U encurtador -d encurtador"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
-  pg-replica:
-    image: postgres:17.11-alpine3.23
-    environment:
-      PGPASSWORD: replicator
-    entrypoint:
-      - bash
-      - -c
-      - |
-        set -e
-        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
-          echo "[replica] diretório de dados vazio: clonando o primário com pg_basebackup"
-          gosu postgres pg_basebackup \
-            --host=pg-primary --username=replicator \
-            --pgdata="$$PGDATA" \
-            --wal-method=stream --slot=replica1 \
-            --write-recovery-conf --progress
-        fi
-        exec docker-entrypoint.sh postgres -c cluster_name=replica1
+  pg-shard-b:
+    <<: *shard
     ports:
       - "5441:5432"
     volumes:
-      - pg-replica-data:/var/lib/postgresql/data
-    depends_on:
-      pg-primary:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U encurtador -d encurtador"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      - pg-shard-b-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+
+  pg-shard-c:
+    <<: *shard
+    ports:
+      - "5442:5432"
+    volumes:
+      - pg-shard-c-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
 
   migrate:
     profiles: ["app"]
@@ -67,9 +56,13 @@ services:
       dockerfile: apps/api/Dockerfile
     command: ["node", "dist/database/migrate.js"]
     environment:
-      DATABASE_PRIMARY_URL: postgres://encurtador:encurtador@pg-primary:5432/encurtador
+      SHARDS: *shards-in-docker
     depends_on:
-      pg-primary:
+      pg-shard-a:
+        condition: service_healthy
+      pg-shard-b:
+        condition: service_healthy
+      pg-shard-c:
         condition: service_healthy
 
   api:
@@ -79,17 +72,15 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       PORT: "3000"
-      DATABASE_PRIMARY_URL: postgres://encurtador:encurtador@pg-primary:5432/encurtador
-      DATABASE_REPLICA_URL: postgres://encurtador:encurtador@pg-replica:5432/encurtador
+      SHARDS: *shards-in-docker
       PUBLIC_BASE_URL: http://localhost:3101
     ports:
       - "3101:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
-      pg-replica:
-        condition: service_healthy
 
 volumes:
-  pg-primary-data:
-  pg-replica-data:
+  pg-shard-a-data:
+  pg-shard-b-data:
+  pg-shard-c-data:
