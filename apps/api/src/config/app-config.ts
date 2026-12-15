@@ -11,6 +11,11 @@ export interface AppConfig {
   publicBaseUrl: string;
   shards: ShardConfig[];
   ringVirtualNodes: number;
+  /**
+   * Shards do anel ANTERIOR, durante um rebalanceamento (RING_PREVIOUS_SHARDS).
+   * null quando não há rebalanceamento em andamento.
+   */
+  previousShardIds: string[] | null
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -19,6 +24,7 @@ const DEFAULT_SHARDS = [
   'a=postgres://encurtador:encurtador@localhost:5440/encurtador',
   'b=postgres://encurtador:encurtador@localhost:5441/encurtador',
   'c=postgres://encurtador:encurtador@localhost:5442/encurtador',
+  'd=postgres://encurtador:encurtador@localhost:5443/encurtador',
 ].join(',')
 
 const SHARD_ID_PATTERN = /^[a-z0-9-]+$/
@@ -73,6 +79,26 @@ export function parseShardList(raw: string): Map<string, string> {
   return result
 }
 
+function readPreviousShardIds(
+  raw: string | undefined,
+  known: Map<string, string>,
+): string[] | null {
+  if (raw === undefined || raw.trim() === '') return null
+  const ids = raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '')
+  for (const id of ids) {
+    if (!known.has(id)) {
+      throw new Error(`RING_PREVIOUS_SHARDS cita um shard que não está em SHARDS: "${id}"`)
+    }
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw new Error('RING_PREVIOUS_SHARDS tem shard repetido')
+  }
+  return ids
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const primaries = parseShardList(env.SHARDS ?? DEFAULT_SHARDS);
   if (primaries.size === 0) {
@@ -101,6 +127,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       'RING_VIRTUAL_NODES',
       env.RING_VIRTUAL_NODES,
       DEFAULT_VIRTUAL_NODES,
-    )
+    ),
+    previousShardIds: readPreviousShardIds(env.RING_PREVIOUS_SHARDS, primaries)
   }
 }

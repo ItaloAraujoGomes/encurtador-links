@@ -4,7 +4,6 @@ import { describeError } from "../database/describe-error";
 import { ShardRegistry } from "../sharding/shard-registry";
 import { Link, NewLink } from "./link";
 import { LinkLookup, LinksRepository, RecentLinks } from "./links.repository";
-import { link } from "fs";
 
 interface LinkRow {
     code: string
@@ -29,6 +28,14 @@ export class PgLinksRepository extends LinksRepository {
     }
 
     async insert(link: NewLink): Promise<Link | null> {
+        // Durante o rebalanceamento, o código pode existir no dono ANTERIOR (ainda
+        // não movido). Tratar isso como colisão impede dois links com o mesmo código.
+        const previous = this.shards.previousOwnerOf(link.code);
+        if (previous) {
+            const existing = await previous.db.read((pool) => selectByCode(pool, link.code))
+            if (existing.value) return null
+        }
+
         const shard = this.shards.ownerOf(link.code)
         const result = await shard.db.write((pool) =>
             pool.query<LinkRow>(
@@ -44,8 +51,23 @@ export class PgLinksRepository extends LinksRepository {
 
     async findByCode(code: string): Promise<LinkLookup> {
         const shard = this.shards.ownerOf(code)
-        const { value, node } = await shard.db.read((pool) => selectByCode(pool, code))
-        return { link: value ? toLink(value) : null, servedBy: `${shard.id}/${node}`}
+        const current = await shard.db.read((pool) => selectByCode(pool, code))
+        if (current.value) {
+            return { link: toLink(current.value), servedBy: `${shard.id}/${current.node}` }
+        }
+
+        // Leitura dupla: o link pode ainda não ter sido movido para o dono novo.
+        const previous = this.shards.previousOwnerOf(code);
+        if (previous) {
+            const old = await previous.db.read((pool) => selectByCode(pool, code))
+            if (old.value) {
+                return {
+                    link: toLink(old.value),
+                    servedBy: `${previous.id}/${old.node} (anel anterior)`
+                }
+            }
+        }
+        return { link: null, servedBy: `${shard.id}/${current.node}` }
     }
 
     async findRecent(limit: number): Promise<RecentLinks> {

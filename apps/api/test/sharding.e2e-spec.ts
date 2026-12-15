@@ -60,7 +60,11 @@ describe('Sharding (e2e)', () => {
     const res = await request(app.getHttpServer())
       .get(`/api/shards/locate/${codes[0]}`)
       .expect(200);
-    expect(res.body).toEqual({ code: codes[0], shard: shards.ownerOf(codes[0]).id });
+    expect(res.body).toEqual({
+      code: codes[0],
+      shard: shards.ownerOf(codes[0]).id,
+      previousShard: null,
+    });
   });
 
   it('X-Served-By informa o shard e o nó', async () => {

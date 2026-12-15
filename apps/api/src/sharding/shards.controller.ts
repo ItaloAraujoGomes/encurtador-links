@@ -18,14 +18,19 @@ export class ShardsController {
                     hasReplica: shard.replica !== null,
                 }))
             )
-            return { shards }
+            return { rebalancing: this.shards.isRebalancing, shards }
         }
 
         /** Em qual shard mora (ou moraria) um código. Não consulta banco. */
         @Get('locate/:code')
         locate(@Param('code') code: string) {
             if (!isValidCode(code)) throw new NotFoundException('Código em formato inválido')
-            return { code, shard: this.shards.ownerOf(code).id}
+            const previous = this.shards.previousOwnerOf(code)
+            return { 
+                code,
+                shard: this.shards.ownerOf(code).id,
+                previousShard: previous ? previous.id : null
+                }
         }
 }
 

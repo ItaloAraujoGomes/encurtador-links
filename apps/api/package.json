@@ -9,7 +9,10 @@
     "db:migrate": "ts-node src/database/migrate.ts",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "ring:report": "ts-node scripts/ring-report.ts"
+    "ring:report": "ts-node scripts/ring-report.ts",
+    "seed:links": "node scripts/seed-links.mjs",
+    "shards:rebalance": "ts-node src/sharding/rebalance.ts",
+    "shards:rebalance:dry": "ts-node src/sharding/rebalance.ts --dry-run"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",

@@ -6,8 +6,11 @@ export const TEST_SHARDS =
     'a=postgres://encurtador:encurtador@localhost:5440/encurtador_test',
     'b=postgres://encurtador:encurtador@localhost:5441/encurtador_test',
     'c=postgres://encurtador:encurtador@localhost:5442/encurtador_test',
+    'd=postgres://encurtador:encurtador@localhost:5443/encurtador_test',
   ].join(',');
 
 process.env.SHARDS = TEST_SHARDS;
 // Os testes rodam sem réplicas, mesmo que o terminal tenha SHARD_REPLICAS definido.
 process.env.SHARD_REPLICAS = '';
+// E sem rebalanceamento em andamento, salvo no teste que o liga de propósito.
+process.env.RING_PREVIOUS_SHARDS = '';

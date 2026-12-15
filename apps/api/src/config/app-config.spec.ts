@@ -29,11 +29,12 @@ describe('parseShardList', () => {
 });
 
 describe('loadConfig', () => {
-  it('sem variáveis, usa os três shards locais', () => {
+  it('sem variáveis, usa os quatro shards locais e nenhum anel anterior', () => {
     const config = loadConfig({});
-    expect(config.shards.map((shard) => shard.id)).toEqual(['a', 'b', 'c']);
+    expect(config.shards.map((shard) => shard.id)).toEqual(['a', 'b', 'c', 'd']);
     expect(config.shards[1].primaryUrl).toContain('localhost:5441');
     expect(config.ringVirtualNodes).toBe(128);
+    expect(config.previousShardIds).toBeNull();
   });
 
   it('associa a réplica ao shard certo', () => {
@@ -50,5 +51,19 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ SHARDS: 'a=postgres://p/db', SHARD_REPLICAS: 'z=postgres://r/db' }),
     ).toThrow('SHARD_REPLICAS');
+  });
+
+  it('lê o anel anterior de RING_PREVIOUS_SHARDS', () => {
+    const config = loadConfig({
+      SHARDS: 'a=postgres://a/db,b=postgres://b/db',
+      RING_PREVIOUS_SHARDS: ' a ',
+    });
+    expect(config.previousShardIds).toEqual(['a']);
+  });
+
+  it('recusa anel anterior com shard que não está em SHARDS', () => {
+    expect(() =>
+      loadConfig({ SHARDS: 'a=postgres://a/db', RING_PREVIOUS_SHARDS: 'a,z' }),
+    ).toThrow('RING_PREVIOUS_SHARDS');
   });
 });

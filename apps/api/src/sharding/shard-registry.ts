@@ -15,11 +15,15 @@ export interface Shard {
 /**
  * Conhece todos os shards e decide, pelo anel de consistent hashing,
  * qual deles é o dono de cada código.
+ * 
+ * Durante um rebalanceamento (RING_PREVIOUS_SHARDS), conhece também o anel
+ * ANTERIOR, para achar links que ainda não foram movidos.
  */
 @Injectable()
 export class ShardRegistry implements OnApplicationShutdown {
   private readonly shards = new Map<string, Shard>();
   private readonly ring: HashRing;
+  private readonly previousRing: HashRing | null;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     for (const { id, primaryUrl, replicaUrl } of config.shards) {
@@ -29,11 +33,29 @@ export class ShardRegistry implements OnApplicationShutdown {
       this.shards.set(id, { id, primary, replica, db });
     }
     this.ring = new HashRing(this.shards.keys(), config.ringVirtualNodes);
+    this.previousRing = config.previousShardIds
+      ? new HashRing(config.previousShardIds, config.ringVirtualNodes)
+      : null
+  }
+
+  /** true enquanto RING_PREVIOUS_SHARDS estiver configurado. */
+  get isRebalancing(): boolean {
+    return this.previousRing !== null;
   }
 
   /** Shard dono do código, segundo o anel. */
   ownerOf(code: string): Shard {
     return this.get(this.ring.getNode(code));
+  }
+
+  /**
+   * Durante um rebalanceamento: o dono do código do anel ANTERIOR, se for
+   * diferente do dono atual. Fora de rebalanceamento, ou se o dono não mudou: null.
+   */
+  previousOwnerOf(code: string): Shard | null {
+    if (!this.previousRing) return null;
+    const previousId = this.previousRing.getNode(code);
+    return previousId === this.ring.getNode(code) ? null : this.get(previousId)
   }
 
   get(id: string): Shard {

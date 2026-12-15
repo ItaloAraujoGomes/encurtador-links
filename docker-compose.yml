@@ -19,7 +19,7 @@ x-shard: &shard
     retries: 30
 
 # Lista de shards vista de DENTRO da rede do Compose (usada pelos containers da API).
-x-shards-in-docker: &shards-in-docker "a=postgres://encurtador:encurtador@pg-shard-a:5432/encurtador,b=postgres://encurtador:encurtador@pg-shard-b:5432/encurtador,c=postgres://encurtador:encurtador@pg-shard-c:5432/encurtador"
+x-shards-in-docker: &shards-in-docker "a=postgres://encurtador:encurtador@pg-shard-a:5432/encurtador,b=postgres://encurtador:encurtador@pg-shard-b:5432/encurtador,c=postgres://encurtador:encurtador@pg-shard-c:5432/encurtador,d=postgres://encurtador:encurtador@pg-shard-d:5432/encurtador"
 
 services:
   pg-shard-a:
@@ -49,6 +49,15 @@ services:
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
       - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
 
+  pg-shard-d:
+    <<: *shard
+    ports:
+      - "5443:5432"
+    volumes:
+      - pg-shard-d-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+
   migrate:
     profiles: ["app"]
     build:
@@ -63,6 +72,8 @@ services:
       pg-shard-b:
         condition: service_healthy
       pg-shard-c:
+        condition: service_healthy
+      pg-shard-d:
         condition: service_healthy
 
   api:
@@ -84,3 +95,4 @@ volumes:
   pg-shard-a-data:
   pg-shard-b-data:
   pg-shard-c-data:
+  pg-shard-d-data:
