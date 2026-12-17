@@ -12,7 +12,8 @@
     "ring:report": "ts-node scripts/ring-report.ts",
     "seed:links": "node scripts/seed-links.mjs",
     "shards:rebalance": "ts-node src/sharding/rebalance.ts",
-    "shards:rebalance:dry": "ts-node src/sharding/rebalance.ts --dry-run"
+    "shards:rebalance:dry": "ts-node src/sharding/rebalance.ts --dry-run",
+    "experiment:stampede": "node scripts/stampede.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",
@@ -20,6 +21,7 @@
     "@nestjs/platform-express": "11.2.12",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
+    "ioredis": "6.1.0",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"

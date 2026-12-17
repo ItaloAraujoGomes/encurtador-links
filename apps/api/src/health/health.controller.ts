@@ -1,5 +1,7 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Redis } from 'ioredis'
 import { Pool } from 'pg';
+import { REDIS_CLIENT } from '../cache/redis-client';
 import { describeError } from '../database/describe-error';
 import { ShardRegistry } from '../sharding/shard-registry';
 
@@ -13,6 +15,12 @@ interface NodeHealth {
 interface ShardHealth {
   primary: NodeHealth;
   replica?: NodeHealth
+}
+
+interface CacheHealth {
+  status: 'up' | 'down' | 'disabled';
+  latencyMs?: number;
+  error?: string;
 }
 
 async function probe(pool: Pool): Promise<NodeHealth> {
@@ -31,27 +39,46 @@ async function probe(pool: Pool): Promise<NodeHealth> {
   }
 }
 
+async function probeCache(redis: Redis | null): Promise<CacheHealth> {
+  if (!redis) return { status: 'disabled'}
+  const startedAt = Date.now();
+  try {
+    await redis.ping();
+    return { status: 'up', latencyMs: Date.now() - startedAt }
+  } catch (err) {
+    return { status: 'down', error: describeError(err) }
+  }
+}
+
 @Controller('api/health')
 export class HealthController {
-  constructor(private readonly shards: ShardRegistry) {}
+  constructor(
+    private readonly shards: ShardRegistry,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis | null
+  ) {}
 
   @Get()
   async check() {
-    const entries = await Promise.all(
-      this.shards.all().map(async (shard): Promise<[string, ShardHealth]> => {
-        const [primary, replica] = await Promise.all([
-          probe(shard.primary),
-          shard.replica ? probe(shard.replica) : Promise.resolve(undefined)
-        ])
-        return [shard.id, replica ? { primary, replica }: { primary }]
-      })
-    )
+    const [entries, cache] = await Promise.all([
+      Promise.all(
+        this.shards.all().map(async (shard): Promise<[string, ShardHealth]> => {
+          const [primary, replica] = await Promise.all([
+            probe(shard.primary),
+            shard.replica ? probe(shard.replica) : Promise.resolve(undefined),
+          ]);
+          return [shard.id, replica ? { primary, replica } : { primary }];
+        }),
+      ),
+      probeCache(this.redis),
+    ]);
 
     const primariesDown = entries.filter(([, health]) => health.primary.status === 'down').length
     const replicasDown = entries.filter(([, health]) => health.replica?.status === 'down').length
+    const degraded = primariesDown > 0 || replicasDown > 0 || cache.status === 'down';
     const body = {
-      status: primariesDown > 0 || replicasDown > 0 ? 'degraded' : 'ok',
-      shards: Object.fromEntries(entries)
+      status: degraded ? 'degraded' : 'ok',
+      shards: Object.fromEntries(entries),
+      cache
     }
 
     // Todos os shards fora: nada funciona, a instância está indisponível.

@@ -15,7 +15,13 @@ export interface AppConfig {
    * Shards do anel ANTERIOR, durante um rebalanceamento (RING_PREVIOUS_SHARDS).
    * null quando não há rebalanceamento em andamento.
    */
-  previousShardIds: string[] | null
+  previousShardIds: string[] | null;
+  /** URL do Redis; null desliga o cache (REDIS_URL vazio). */
+  redisUrl: string | null;
+  /** Prefixo de todas as chaves do cache; trocar invalida tudo de uma vez. */
+  cachePrefix: string;
+  cacheTtlSeconds: number;
+  cacheNegativeTtlSeconds: number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -26,6 +32,8 @@ const DEFAULT_SHARDS = [
   'c=postgres://encurtador:encurtador@localhost:5442/encurtador',
   'd=postgres://encurtador:encurtador@localhost:5443/encurtador',
 ].join(',')
+
+const DEFAULT_REDIS_URL = 'redis://localhost:3110'
 
 const SHARD_ID_PATTERN = /^[a-z0-9-]+$/
 
@@ -49,6 +57,13 @@ function readPositiveInteger(
     throw new Error(`${name} inválido: "${raw}"`)
   }
   return value
+}
+
+/** Ausente: usa o padrão. Presente mas vazio: desligado (null). */
+function readOptionalUrl(raw: string | undefined, fallback: string): string | null {
+  if (raw === undefined) return fallback;
+  const value = raw.trim();
+  return value === '' ? null : value
 }
 
 export function parseShardList(raw: string): Map<string, string> {
@@ -128,6 +143,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.RING_VIRTUAL_NODES,
       DEFAULT_VIRTUAL_NODES,
     ),
-    previousShardIds: readPreviousShardIds(env.RING_PREVIOUS_SHARDS, primaries)
+    previousShardIds: readPreviousShardIds(env.RING_PREVIOUS_SHARDS, primaries),
+    redisUrl: readOptionalUrl(env.REDIS_URL, DEFAULT_REDIS_URL),
+    cachePrefix: env.CACHE_PREFIX?.trim() || 'v1',
+    cacheTtlSeconds: readPositiveInteger('CACHE_TTL_SECONDS', env.CACHE_TTL_SECONDS, 3600),
+    cacheNegativeTtlSeconds: readPositiveInteger(
+      'CACHE_NEGATIVE_TTL_SECONDS',
+      env.CACHE_NEGATIVE_TTL_SECONDS,
+      30
+    )
   }
 }

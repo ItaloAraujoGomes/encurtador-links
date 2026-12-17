@@ -58,6 +58,27 @@ services:
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
       - ./infra/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
 
+  redis:
+    image: redis:8.2.2-alpine3.22
+    # Cache puro: sem persistência em disco, com teto de memória e descarte LRU.
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "3110:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   migrate:
     profiles: ["app"]
     build:
@@ -84,12 +105,15 @@ services:
     environment:
       PORT: "3000"
       SHARDS: *shards-in-docker
+      REDIS_URL: redis://redis:6379
       PUBLIC_BASE_URL: http://localhost:3101
     ports:
       - "3101:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   pg-shard-a-data:

@@ -19,6 +19,7 @@
     "ring:report": "npm run ring:report --workspace=@encurtador/api",
     "seed:links": "npm run seed:links --workspace=@encurtador/api",
     "shards:rebalance": "npm run shards:rebalance --workspace=@encurtador/api",
-    "shards:rebalance:dry": "npm run shards:rebalance:dry --workspace=@encurtador/api"
+    "shards:rebalance:dry": "npm run shards:rebalance:dry --workspace=@encurtador/api",
+    "experiment:stampede": "npm run experiment:stampede --workspace=@encurtador/api"
   }
 }
