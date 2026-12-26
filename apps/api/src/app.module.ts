@@ -5,6 +5,7 @@ import { DatabaseModule } from "./database/database.module";
 import { HealthModule } from "./health/health.module";
 import { LinksModule } from "./links/links.module";
 import { ShardsModule } from "./sharding/shards.module";
+import { StatsModule } from "./stats/stats.module";
 
 @Module({
     imports: [
@@ -13,7 +14,8 @@ import { ShardsModule } from "./sharding/shards.module";
         CacheModule, 
         HealthModule, 
         LinksModule, 
-        ShardsModule
+        ShardsModule,
+        StatsModule
     ]
 })
 export class AppModule {}

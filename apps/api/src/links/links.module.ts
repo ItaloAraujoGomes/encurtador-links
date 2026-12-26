@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CachingLinksRepository } from '../cache/caching-links.repository';
 import { LinkCache } from '../cache/link-cache';
+import { ClickRecorder } from '../events/click-recorder';
 import { CodeGenerator } from './code-generator';
 import { LinksController } from './links.controller';
 import { LinksRepository } from './links.repository';
@@ -14,6 +15,7 @@ import { RedirectController } from './redirect.controller';
     LinksService,
     CodeGenerator,
     PgLinksRepository,
+    ClickRecorder,
     {
       provide: LinksRepository,
       inject: [PgLinksRepository, LinkCache],

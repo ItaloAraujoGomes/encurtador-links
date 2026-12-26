@@ -22,6 +22,12 @@ export interface AppConfig {
   cachePrefix: string;
   cacheTtlSeconds: number;
   cacheNegativeTtlSeconds: number;
+  /** Brokers Kafka/Redpanda ("host:porta"), usados pelo relay e pelo projetor */
+  kafkaBrokers: string[];
+  eventsTopic: string;
+  /** URL do MongoDB das estatísticas; null desliga as estatística (MONGO_URL vazio). */
+  mongoUrl: string | null;
+  mongoDatabase: string;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -33,7 +39,9 @@ const DEFAULT_SHARDS = [
   'd=postgres://encurtador:encurtador@localhost:5443/encurtador',
 ].join(',')
 
-const DEFAULT_REDIS_URL = 'redis://localhost:3110'
+const DEFAULT_REDIS_URL = 'redis://localhost:3110';
+const DEFAULT_KAFKA_BROKERS = 'localhost:3120';
+const DEFAULT_MONGO_URL = 'mongodb://localhost:3130';
 
 const SHARD_ID_PATTERN = /^[a-z0-9-]+$/
 
@@ -66,6 +74,19 @@ function readOptionalUrl(raw: string | undefined, fallback: string): string | nu
   return value === '' ? null : value
 }
 
+/** Lista separada por vírgulas, sem itens vazios. */
+function readList(name: string, raw: string): string[] {
+  const items = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  if (items.length === 0) {
+    throw new Error(`${name} está vazio`)
+  }
+  return items;
+}
+
+/** Lê uma lista no formato "id=url,id=url". A ordem não importa para o anel. */
 export function parseShardList(raw: string): Map<string, string> {
   const result = new Map<string, string>();
   const entries = raw
@@ -94,6 +115,7 @@ export function parseShardList(raw: string): Map<string, string> {
   return result
 }
 
+/** Lê RING_PREVIOUS_SHARDS ("a,b,c"). Todos precisam estar em SHARDS. */
 function readPreviousShardIds(
   raw: string | undefined,
   known: Map<string, string>,
@@ -151,6 +173,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       'CACHE_NEGATIVE_TTL_SECONDS',
       env.CACHE_NEGATIVE_TTL_SECONDS,
       30
-    )
+    ),
+    kafkaBrokers: readList('KAFKA_BROKERS', env.KAFKA_BROKERS ?? DEFAULT_KAFKA_BROKERS),
+    eventsTopic: env.EVENTS_TOPIC?.trim() || 'link-events',
+    mongoUrl: readOptionalUrl(env.MONGO_URL, DEFAULT_MONGO_URL),
+    mongoDatabase: env.MONGO_DATABASE?.trim() || 'encurtador'
   }
 }

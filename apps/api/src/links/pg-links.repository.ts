@@ -1,6 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { randomUUID } from "crypto";
 import { Pool } from "pg";
 import { describeError } from "../database/describe-error";
+import { withTransaction } from "../database/transaction";
+import { outboxInsert } from "../events/outbox";
 import { ShardRegistry } from "../sharding/shard-registry";
 import { Link, NewLink } from "./link";
 import { LinkLookup, LinksRepository, RecentLinks } from "./links.repository";
@@ -36,17 +39,32 @@ export class PgLinksRepository extends LinksRepository {
             if (existing.value) return null
         }
 
-        const shard = this.shards.ownerOf(link.code)
-        const result = await shard.db.write((pool) =>
-            pool.query<LinkRow>(
-                `INSERT INTO links (code, target_url)
-                VALUES ($1, $2)
-                ON CONFLICT (code) DO NOTHING
-                RETURNING code, target_url, created_at`,
-                [link.code, link.targetUrl]
-            )
+        const shard = this.shards.ownerOf(link.code);
+        return shard.db.write((pool) => 
+            withTransaction(pool, async (client) => {
+                const result = await client.query<LinkRow>(
+                    `INSERT INTO links (code, target_url)
+                     VALUES ($1, $2)
+                     ON CONFLICT (code) DO NOTHING
+                     RETURNING code, target_url, created_at`,
+                     [link.code, link.targetUrl]
+                );
+                const row = result.rows[0];
+                // Código já existia: nada foi criado, então não há fato a anunciar.
+                if (!row) return null;
+
+                // Mesma transação: o link e o evento existem juntos, ou nenhum dos dois.
+                await client.query(
+                    outboxInsert({
+                        eventId: randomUUID(),
+                        type: 'LinkCreated',
+                        code: row.code,
+                        data: { targetUrl: row.target_url, createdAt: row.created_at.toISOString() }
+                    })
+                )
+                return toLink(row)
+            })
         )
-        return result.rows[0] ? toLink(result.rows[0]) : null
     }
 
     async findByCode(code: string): Promise<LinkLookup> {

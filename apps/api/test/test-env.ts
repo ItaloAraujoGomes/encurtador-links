@@ -10,7 +10,11 @@ export const TEST_SHARDS =
   ].join(',');
 
 /** Banco 1 do Redis local: separado do banco 0, usado no desenvolvimento. */
-export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:3110/1'
+export const TEST_REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:3110/1';
+
+/** O MongoDB local, com um banco próprio para os testes. */
+export const TEST_MONGO_URL = process.env.TEST_MONGO_URL ?? 'mongodb://localhost:3130';
+export const TEST_MONGO_DATABASE = 'encurtador_test';
 
 process.env.SHARDS = TEST_SHARDS;
 // Os testes rodam sem réplicas, mesmo que o terminal tenha SHARD_REPLICAS definido.
@@ -19,4 +23,8 @@ process.env.SHARD_REPLICAS = '';
 process.env.RING_PREVIOUS_SHARDS = '';
 // E sem cache, salvo no teste do cache: os outros testes conferem X-Served-By
 // e esperam ver o shard, não "cache".
-process.env.REDIS_URL = ''
+process.env.REDIS_URL = '';
+// Estatísticas no banco de teste do MongoDB. O cliente só conecta se alguém
+// consultar, então os testes que não usam o MongoDB não dependem dele.
+process.env.MONGO_URL = TEST_MONGO_URL;
+process.env.MONGO_DATABASE = TEST_MONGO_DATABASE;

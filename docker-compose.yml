@@ -79,6 +79,43 @@ services:
       timeout: 3s
       retries: 30
 
+  # Broker compatível com Kafka. Opcional: sobe com --profile events (ou app).
+  redpanda:
+    profiles: ["events", "app"]
+    image: redpandadata/redpanda:v25.2.11
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      # Dois listeners: "internal" para os containers, "external" para o host.
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:3120
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:3120
+    ports:
+      - "3120:3120"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Modelo de leitura das estatísticas. Opcional: sobe com --profile events (ou app).
+  mongo:
+    profiles: ["events", "app"]
+    image: mongo:8.0.17-noble
+    ports:
+      - "3130:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
   migrate:
     profiles: ["app"]
     build:
@@ -106,6 +143,7 @@ services:
       PORT: "3000"
       SHARDS: *shards-in-docker
       REDIS_URL: redis://redis:6379
+      MONGO_URL: mongodb://mongo:27017
       PUBLIC_BASE_URL: http://localhost:3101
     ports:
       - "3101:3000"
@@ -115,8 +153,40 @@ services:
       redis:
         condition: service_healthy
 
+  outbox-relay:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "dist/events/relay.js"]
+    environment:
+      SHARDS: *shards-in-docker
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redpanda:
+        condition: service_healthy
+
+  projector:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "dist/events/projector.js"]
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      MONGO_URL: mongodb://mongo:27017
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
 volumes:
   pg-shard-a-data:
   pg-shard-b-data:
   pg-shard-c-data:
   pg-shard-d-data:
+  redpanda-data:
+  mongo-data:
